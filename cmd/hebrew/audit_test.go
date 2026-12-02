@@ -165,7 +165,7 @@ func mustAuditZone(t *testing.T, name string, loc *time.Location) studyday.Zone 
 func TestAuditPlantedMismatchExits1NamesRow(t *testing.T) {
 	fx := auditFixture(t)
 	ctx := context.Background()
-	store, err := db.OpenQueryOnly(ctx, fx.path, nil)
+	store, err := db.OpenQueryOnly(ctx, fx.path, fixedClock{fx.when})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestAuditPlantedMismatchExits1NamesRow(t *testing.T) {
 func TestAuditQueryOnlyWriteFails(t *testing.T) {
 	fx := auditFixture(t)
 	ctx := context.Background()
-	store, err := db.OpenQueryOnly(ctx, fx.path, nil)
+	store, err := db.OpenQueryOnly(ctx, fx.path, fixedClock{fx.when})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestAuditQueryOnlyWriteFails(t *testing.T) {
 func TestAuditRecomputeAgreesWithSummary(t *testing.T) {
 	fx := auditFixture(t)
 	ctx := context.Background()
-	store, err := db.OpenQueryOnly(ctx, fx.path, nil)
+	store, err := db.OpenQueryOnly(ctx, fx.path, fixedClock{fx.when})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,6 +253,9 @@ func TestAuditRecomputeAgreesWithSummary(t *testing.T) {
 type auditFix struct {
 	path string
 	user int64
+	// when is the fixture's clock. Reads of the fixture must use it too: the
+	// cards are dated relative to it, so the system clock would age them out.
+	when time.Time
 }
 
 func auditFixture(t *testing.T) auditFix {
@@ -322,7 +325,7 @@ func auditFixture(t *testing.T) auditFix {
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return auditFix{path: path, user: user.ID}
+	return auditFix{path: path, user: user.ID, when: when}
 }
 
 type fixedClock struct{ t time.Time }
