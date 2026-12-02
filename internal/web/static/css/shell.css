@@ -347,21 +347,36 @@
 .watch__gloss { color: var(--muted); font-size: var(--fs-small); flex: 1 1 auto; }
 .watch__skill { margin-inline-start: auto; background: var(--surface); border: 1px solid var(--hairline); }
 
-/* Lessons list. */
+/* Lessons list: clean editorial syllabus with a clear highlight on the next lesson. */
 .lessons, .me { display: grid; gap: var(--space-5); align-content: start; }
-.lesson-list { display: grid; gap: var(--space-3); list-style: none; padding: 0; }
+.lesson-list {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  padding: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
 .lesson-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-1);
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  padding-inline: var(--space-5);
+  background: transparent;
+  border-block-end: 1px solid var(--hairline);
 }
-.lesson-row[data-state="next"] { border-color: var(--hairline-strong); box-shadow: var(--shadow-2); }
-.lesson-row[data-state="done"] { background: var(--surface-soft); box-shadow: none; }
+.lesson-row:last-child { border-block-end: 0; }
+.lesson-row:hover { background: var(--surface-soft); }
+.lesson-row[data-state="next"] {
+  background: var(--surface);
+  border-inline-start: var(--space-1) solid var(--ink);
+  padding-inline-start: calc(var(--space-5) - var(--space-1));
+}
+.lesson-row[data-state="done"] { background: color-mix(in oklch, var(--surface-soft) 55%, var(--surface)); }
 .lesson-row__mark {
   display: grid;
   place-items: center;
@@ -371,6 +386,8 @@
   border-radius: var(--radius-control);
   background: var(--surface-soft);
   color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .lesson-row[data-state="next"] .lesson-row__mark { background: var(--ink); color: var(--on-ink); }
 .lesson-row__text { display: grid; gap: var(--space-1); flex: 1 1 auto; min-inline-size: 0; }
@@ -393,27 +410,53 @@
 .lesson-row__state { color: var(--muted); font-size: var(--fs-small); font-weight: 600; white-space: nowrap; }
 .lesson-row .lesson-row__go { inline-size: auto; margin-block-start: 0; }
 
-/* Course lesson: five common words with audio, transliteration, and meaning. */
-.course-lesson { display: grid; gap: var(--space-5); align-content: start; padding-block-end: calc(var(--space-9) * 2); }
-.course-lesson__head { display: grid; gap: var(--space-2); }
+/* Course lesson: editorial night-slate header + unified lexicon sheet. */
+.course-lesson { display: grid; gap: var(--space-6); align-content: start; padding-block-end: calc(var(--space-9) * 2); }
+.course-lesson__head {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border-radius: var(--radius-hero);
+  background-color: var(--ink);
+  background-image:
+    radial-gradient(85% 90% at 100% 0%, color-mix(in oklch, var(--lamp) 42%, transparent), transparent 60%),
+    linear-gradient(165deg, var(--ink-soft), var(--ink) 64%);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-3);
+}
+.course-lesson__head .eyebrow { color: var(--kicker-on-ink); }
+.course-lesson__head h1 {
+  font-family: var(--font-display);
+  font-size: var(--fs-display);
+  font-weight: 700;
+  line-height: var(--lh-he-display);
+  margin: 0;
+}
+.course-lesson__head .lead { color: var(--on-ink-muted); margin: 0; max-inline-size: 52ch; }
 .course-lesson__heard { color: var(--muted); font-size: var(--fs-small); margin: 0; }
 .course-lesson__words {
   display: grid;
-  gap: var(--space-3);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
 }
 .course-word {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-1);
+  padding-block: var(--space-4);
+  padding-inline: var(--space-5);
+  background: transparent;
+  border-block-end: 1px solid var(--hairline);
 }
+.course-word:last-child { border-block-end: 0; }
+.course-word:hover { background: var(--surface-soft); }
 .course-word__audio { flex: none; }
 .course-word__main { display: grid; gap: var(--space-1); flex: 1 1 auto; min-inline-size: 0; }
 .course-word__top {
@@ -431,7 +474,7 @@
 }
 .course-word__tr { color: var(--muted); font-size: var(--fs-body); font-style: italic; }
 .course-word__en { font-size: var(--fs-body); font-weight: 600; }
-.course-word__times { color: var(--muted); font-size: var(--fs-small); }
+.course-word__times { color: var(--muted); font-size: var(--fs-caption); letter-spacing: .01em; }
 .course-lesson__actions {
   display: flex;
   flex-wrap: wrap;
@@ -444,8 +487,8 @@
 .course-lesson__back { margin: 0; }
 .course-lesson__back a { color: var(--muted); font-size: var(--fs-small); font-weight: 600; }
 
-/* Voiced lesson sentences & scrambled pointed-Hebrew sentence build (INIT-041). */
-.course-sentences, .sentence-build { display: grid; gap: var(--space-3); }
+/* Voiced lesson sentences: warm parchment strip distinct from the lexicon sheet. */
+.course-sentences { display: grid; gap: var(--space-3); }
 .course-sentences__head { display: grid; gap: var(--space-1); }
 .course-sentences__head h2, .sb__head h2 {
   font-family: var(--font-display);
@@ -454,38 +497,67 @@
   margin: 0;
 }
 .course-sentences__note { color: var(--muted); font-size: var(--fs-small); margin: 0; }
-.course-sentences__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.course-sentences__list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline);
+  border-inline-start: var(--space-1) solid var(--ink);
+  overflow: hidden;
+}
 .course-sent {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-1);
+  padding-block: var(--space-4);
+  padding-inline: var(--space-5);
+  border-block-end: 1px solid var(--hairline);
 }
+.course-sent:last-child { border-block-end: 0; }
+
+/* Interactive sentence build: elevated workshop card with tactile cream tiles. */
 .sentence-build {
-  padding: var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--shadow-2);
 }
-.sb__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
-.sb__count { color: var(--muted); font-size: var(--fs-small); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb__head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.sb__count {
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .sb__item { display: grid; gap: var(--space-4); }
-.sb__prompt { font-size: var(--fs-h2); font-weight: 700; margin: 0; }
+.sb__prompt {
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  line-height: var(--lh-he-body);
+  margin: 0;
+}
 .sb__zone {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  min-block-size: calc(var(--size-tap) + var(--space-4));
+  min-block-size: calc(var(--size-cta) + var(--space-3));
   padding: var(--space-3);
   border-radius: var(--radius-control);
   background: var(--surface-soft);
-  border: 1px dashed var(--hairline-strong);
+  border: 1px solid var(--hairline-strong);
 }
 .sb__bank { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .sb__chip {
@@ -495,22 +567,29 @@
   min-block-size: var(--size-tap);
   padding-inline: var(--space-4);
   padding-block: var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid var(--hairline-strong);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--tile);
+  color: var(--on-lamp);
+  box-shadow: var(--shadow-tile);
   font-family: var(--font-he);
   font-size: var(--fs-he-md);
   font-weight: 700;
   cursor: pointer;
 }
-.sb__chip[data-placed="1"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.sb__chip[data-placed="1"] {
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--ink);
+  box-shadow: var(--shadow-1);
+}
 .sb__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .sb__actions .btn { inline-size: auto; margin-block-start: 0; }
 .sb__feedback {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
   border-radius: var(--radius-control);
   background: var(--surface-soft);
 }
