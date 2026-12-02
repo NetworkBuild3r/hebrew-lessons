@@ -94,7 +94,7 @@ templ Lessons(v LessonsView) {
 								<p class="lesson-row__title">
 									@E(row.Title)
 									if row.Gloss != "" {
-										<span class="unit-gloss">@E(row.Gloss)</span>
+										{ " " }<span class="unit-gloss">@E(row.Gloss)</span>
 									}
 								</p>
 								if row.Words != "" {
@@ -107,7 +107,7 @@ templ Lessons(v LessonsView) {
 								</p>
 							</div>
 							if row.State == "next" {
-								<a class="btn btn-tonal lesson-row__go" href={ templ.SafeURL(row.Href) }>
+								<a class="btn btn-primary lesson-row__go" href={ templ.SafeURL(row.Href) }>
 									<span>@T(v.Lang, "", "Open")</span>
 								</a>
 							} else if row.State == "done" {
@@ -115,7 +115,9 @@ templ Lessons(v LessonsView) {
 									<span>@T(v.Lang, "", "Again")</span>
 								</a>
 							} else {
-								<span class="lesson-row__state">@T(v.Lang, "", "Later")</span>
+								<a class="btn btn-tonal lesson-row__go" href={ templ.SafeURL(row.Href) }>
+									<span>@T(v.Lang, "", "Open")</span>
+								</a>
 							}
 						</li>
 					}

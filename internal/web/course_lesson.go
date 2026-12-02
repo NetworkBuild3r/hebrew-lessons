@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/db"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/speech"
@@ -39,31 +40,45 @@ func (s *server) serveCourseLesson(w http.ResponseWriter, r *http.Request, lang,
 		v.NextNumber = number + 1
 		v.NextHref = page.Href("/lessons/" + strconv.Itoa(number+1))
 	}
-	allHaveClips := true
+
+	wordTexts := make([]string, 0, len(lesson.Words))
 	for _, word := range lesson.Words {
-		row := views.CourseWordRow{Pointed: word.Pointed, English: word.Gloss, Translit: word.Translit}
-		if e, found, err := speech.Lookup(word.Lemma); err != nil {
-			serverError(w)
-			return
-		} else if found {
-			row.Times = e.TimesLabel() + " times in every 1,000 words"
-		}
-		v.Words = append(v.Words, row)
+		wordTexts = append(wordTexts, word.Pointed)
 	}
+	lessonSents := speech.LessonSentences(number)
+	for _, sent := range lessonSents {
+		wordTexts = append(wordTexts, sent.Pointed)
+	}
+	s.ensureWordClips(r.Context(), wordTexts)
+
+	audioIDByOrder := map[int]string{}
+	var ids []int64
 	if user != nil && s.store != nil {
-		ids, err := s.lessonLexemeIDs(r.Context(), user.ID, lesson.Words)
+		var err error
+		ids, err = s.lessonLexemeIDs(r.Context(), user.ID, lesson.Words)
 		if err != nil {
 			serverError(w)
 			return
 		}
-		for _, id := range ids {
-			face, found, err := s.store.LexemeByID(r.Context(), id)
-			if err != nil {
-				serverError(w)
-				return
-			}
-			if !found || face.AudioID == "" {
-				allHaveClips = false
+		course, err := s.store.CourseLexemes(r.Context())
+		if err != nil {
+			serverError(w)
+			return
+		}
+		byOrder := map[int]int64{}
+		for _, row := range course {
+			byOrder[row.Order] = row.LexemeID
+		}
+		for _, word := range lesson.Words {
+			if lexID, ok := byOrder[word.Order]; ok {
+				face, found, err := s.store.LexemeByID(r.Context(), lexID)
+				if err != nil {
+					serverError(w)
+					return
+				}
+				if found && face.AudioID != "" {
+					audioIDByOrder[word.Order] = face.AudioID
+				}
 			}
 		}
 		have, err := s.store.CourseCardLexemes(r.Context(), user.ID)
@@ -78,13 +93,73 @@ func (s *server) serveCourseLesson(w http.ResponseWriter, r *http.Request, lang,
 			}
 		}
 		v.Done = done
-	} else {
-		allHaveClips = false
+	}
+
+	allHaveClips := len(lesson.Words) > 0
+	for _, word := range lesson.Words {
+		row := views.CourseWordRow{Pointed: word.Pointed, English: word.Gloss, Translit: word.Translit}
+		if e, found, err := speech.Lookup(word.Lemma); err != nil {
+			serverError(w)
+			return
+		} else if found {
+			row.Times = e.TimesLabel() + " times in every 1,000 words"
+		}
+		if clip, err := s.clipURLCached(r.Context(), word.Pointed, audioIDByOrder[word.Order]); err != nil {
+			serverError(w)
+			return
+		} else if clip != "" {
+			row.AudioURL = clip
+		} else {
+			allHaveClips = false
+		}
+		v.Words = append(v.Words, row)
 	}
 	if allHaveClips {
-		v.Heard = "Every word here has a recording. Play it before you answer."
+		v.Heard = "Every word here has a recording. Tap to listen before you study."
+	}
+	for i, sent := range lessonSents {
+		clip, err := s.clipURLCached(r.Context(), sent.Pointed, "")
+		if err != nil {
+			serverError(w)
+			return
+		}
+		v.Sentences = append(v.Sentences, views.CourseSentenceRow{
+			Pointed:  sent.Pointed,
+			Translit: sent.Translit,
+			English:  sent.English,
+			AudioURL: clip,
+			Answer:   strings.Join(sent.Tokens, " "),
+			Chips:    scrambleTokens(sent.Tokens, number+i),
+		})
 	}
 	render(w, r, views.CourseLesson(v))
+}
+
+// scrambleTokens returns a deterministic permutation of tokens that is never
+// identical to the original order when len(tokens) >= 2.
+func scrambleTokens(tokens []string, seed int) []string {
+	out := append([]string(nil), tokens...)
+	n := len(out)
+	if n < 2 {
+		return out
+	}
+	shift := (seed % (n - 1)) + 1
+	rot := make([]string, n)
+	for i := range out {
+		rot[i] = out[(i+shift)%n]
+	}
+	// If all tokens are somehow identical, return as-is; otherwise ensure order differs.
+	same := true
+	for i := range out {
+		if rot[i] != out[i] {
+			same = false
+			break
+		}
+	}
+	if same && n >= 2 {
+		rot[0], rot[n-1] = rot[n-1], rot[0]
+	}
+	return rot
 }
 
 // postCourseLesson is POST /_hx/lessons/{number}/study. The words come from the
@@ -117,6 +192,12 @@ func (s *server) postCourseLesson(w http.ResponseWriter, r *http.Request, lang, 
 		notFound(w, r)
 		return
 	}
+	wordTexts := make([]string, 0, len(lesson.Words))
+	for _, word := range lesson.Words {
+		wordTexts = append(wordTexts, word.Pointed)
+	}
+	s.ensureWordClips(r.Context(), wordTexts)
+
 	ids, err := s.lessonLexemeIDs(r.Context(), user.ID, lesson.Words)
 	if err != nil {
 		serverError(w)
@@ -128,7 +209,7 @@ func (s *server) postCourseLesson(w http.ResponseWriter, r *http.Request, lang, 
 			serverError(w)
 			return
 		}
-		if err := s.replaceQueue(r.Context(), key, user.ID, built); err != nil {
+		if err := s.replaceQueueWithLesson(r.Context(), key, user.ID, built, number); err != nil {
 			serverError(w)
 			return
 		}

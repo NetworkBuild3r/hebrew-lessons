@@ -340,7 +340,8 @@ func mixGateCap(cands []Candidate, accuracy float64, now time.Time, seed int64, 
 }
 
 // productionFirst moves a typing or dictation visit ahead of a meaning pick
-// of the same word (ADR-0033 D10). Drills are left where they are.
+// of the same reviewed word (ADR-0033 D10). Brand-new words keep recognition
+// (hearing/reading) ahead of typing from memory. Drills are left where they are.
 func productionFirst(queue []CardRef) []CardRef {
 	out := append([]CardRef(nil), queue...)
 	for i := 0; i < len(out); i++ {
@@ -348,7 +349,7 @@ func productionFirst(queue []CardRef) []CardRef {
 			continue
 		}
 		for j := i + 1; j < len(out); j++ {
-			if out[j].LexemeID != out[i].LexemeID || !productionAsk(out[j]) {
+			if out[j].LexemeID != out[i].LexemeID || !productionAsk(out[j]) || out[j].New {
 				continue
 			}
 			card := out[j]

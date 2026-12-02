@@ -997,9 +997,10 @@ func TestFinishedLessonWordsEnterReview(t *testing.T) {
 	waitingHe, waitingEn := enqueuePair(t, store, userID, waitingWord, now)
 
 	got := drain(t, mustBuild(t, svc, userID))
-	// Lesson position still beats card id. Typing is asked before the meaning
-	// pick, and the two skills of one word are not left adjacent.
-	want := []int64{earlyEn, lateEn, earlyHe, lateHe}
+	// Lesson position still beats card id. For brand-new words, recognition
+	// comes before typing from memory, and the two skills of one word are not
+	// left adjacent.
+	want := []int64{earlyHe, lateHe, earlyEn, lateEn}
 	if ids := idsOf(got); !sameIDs(ids, want) {
 		t.Fatalf("queue = %v, want %v", ids, want)
 	}
@@ -1041,8 +1042,9 @@ func TestNewCardCaps(t *testing.T) {
 		if len(got) != NewPerSessionMid {
 			t.Fatalf("len = %d, want %d", len(got), NewPerSessionMid)
 		}
-		// The five earliest new cards, with the two skills of one word split.
-		want := []int64{ids[1], ids[3], ids[0], ids[2], ids[4]}
+		// The five earliest new cards, recognition before typing, with the two
+		// skills of one word split.
+		want := []int64{ids[0], ids[2], ids[1], ids[3], ids[4]}
 		if !sameIDs(idsOf(got), want) {
 			t.Fatalf("queue = %v, want %v", idsOf(got), want)
 		}
@@ -1451,8 +1453,8 @@ func assertLearner1Queue(t *testing.T, cards []CardRef, fix learner1) {
 	if i := struggleRun(cards); i >= 0 {
 		t.Fatalf("struggle run at %d: %s", i, describeQueue(cards))
 	}
-	// Typing from English is asked before the meaning pick of the same new word.
-	if indexOf(cards, fix.firstNew[1]) > indexOf(cards, fix.firstNew[0]) {
+	// Recognition is asked before typing from English for a brand-new word.
+	if indexOf(cards, fix.firstNew[0]) > indexOf(cards, fix.firstNew[1]) {
 		t.Fatalf("new pair order flipped: %s", describeQueue(cards))
 	}
 }

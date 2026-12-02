@@ -340,11 +340,12 @@ type DrillSide struct {
 }
 
 // answerSide reports whether this render may show the transliteration and the clip.
-// That follows the mode's hold, not a list of card types. A revealed card may.
-// Read and listen hold neither the transliteration nor the clip, so both stay
-// on the front. Every other current mode holds both, so both wait.
+// That follows the mode's hold, not a list of card types. A revealed card or a
+// teach screen may always show both. Read and listen hold neither the
+// transliteration nor the clip, so both stay on the front. Every other current
+// mode holds both, so both wait.
 func answerSide(c ReviewCard) bool {
-	if c.Revealed {
+	if c.Revealed || c.Teach {
 		return true
 	}
 	hold := ReviewModeFor(c.Kind).Hold

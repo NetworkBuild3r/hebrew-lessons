@@ -101,8 +101,9 @@ type FeedbackView struct {
 	// Hebrew for a typed one.
 	Answer string
 	// Hebrew is the pointed form of the word asked.
-	Hebrew string
-	Gloss  string
+	Hebrew   string
+	Translit string
+	Gloss    string
 	// AudioURL is the clip of the word asked. Empty when the word has none.
 	AudioURL   string
 	Typed      []SegView

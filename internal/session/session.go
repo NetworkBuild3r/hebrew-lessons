@@ -200,6 +200,9 @@ type Session struct {
 	// SkippedNoAudio is how many due listening cards this sitting left out
 	// because the word has no clip (ADR-0028 D6). They stay due.
 	SkippedNoAudio int
+	// requeueOnMiss puts a missed checked answer back into the sitting once so a
+	// learner in a focused lesson gets another shot to lock the word in.
+	requeueOnMiss bool
 }
 
 // Minutes is the session's planned length. SPEC-011 shows it on Today.
@@ -741,8 +744,11 @@ func (s *Session) Answered(ctx context.Context, cardID int64, res activity.Resul
 		out.Implied = true
 		s.tally.MovedUp++
 	}
-	// A wrong answer, including a moved-up one, is not put back into this
-	// sitting (INIT-028/SPEC-002, ADR-0024 D3).
+	if !res.Correct && s.requeueOnMiss {
+		retryRef := s.last
+		retryRef.Intro = false
+		s.requeueRefLocked(cardID, retryRef)
+	}
 	return out, nil
 }
 

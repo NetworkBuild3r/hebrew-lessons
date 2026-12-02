@@ -232,6 +232,9 @@ templ actFeedback(a ActivityView) {
 					<div class="fb__answer">
 						<span class="fb__label" lang="en">Right answer</span>
 						<span class="fb__word">@H(a.Feedback.Hebrew)</span>
+						if a.Feedback.Translit != "" {
+							<span class="fb__tr" lang="he-Latn">{ a.Feedback.Translit }</span>
+						}
 						<span class="fb__gloss">@E(a.Feedback.Gloss)</span>
 						@actClip("fb-clip", a.Feedback.AudioURL, false, false, "Play the word")
 						if a.Feedback.AudioURL != "" {
@@ -611,7 +614,10 @@ templ teachFrame(c ReviewCard) {
 				<p class="act__lead" lang="en" id="act-teach-lead">@E("A new word")</p>
 				<div class="act__word">
 					@WordBlock(flashHebrew(c), c.Translit, "", "display", "", true)
-					@flashAudio(c)
+					if c.AudioURL != "" {
+						@clipPlay("act-card-clip", c.AudioURL, "Play the word", true, true)
+						@PaceControls("act-card-clip")
+					}
 				</div>
 				if c.Gloss != "" {
 					<p class="act__gloss" lang="en" dir="ltr">@E(c.Gloss)</p>

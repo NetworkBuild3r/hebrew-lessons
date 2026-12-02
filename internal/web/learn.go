@@ -53,6 +53,7 @@ type server struct {
 	localDev      bool
 	zones         *studyday.Resolver
 	speech        *audio.Generator
+	clipFlight    clipFlightState
 
 	mu     sync.Mutex
 	queues map[string]*studyQueue
@@ -107,6 +108,9 @@ type studyQueue struct {
 	// of the done screen shows the same rows.
 	tally    session.Tally
 	hasTally bool
+	// lessonNum is the 1-based common-word course lesson number when this
+	// queue was started from /lessons/{number}, or 0 for a general review.
+	lessonNum int
 }
 
 // sameDay reports whether now is still before this queue's study-day rollover.
@@ -365,6 +369,19 @@ func (s *server) sessionKey(r *http.Request) (string, *auth.User, bool) {
 		return "", user, false
 	}
 	return sess.IDHash, user, true
+}
+
+// needsNewQueue reports whether queueLocked would build a fresh sitting for
+// this session, so callers can warm ElevenLabs audio before acquiring s.mu.
+func (s *server) needsNewQueue(key string, userID int64) bool {
+	if s == nil || s.study == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	prev := s.queues[key]
+	return prev == nil || prev.userID != userID || prev.done || !prev.sameDay(now) || prev.total > session.MaxKeptQueue
 }
 
 // queueLocked returns the study queue for this auth session.
@@ -1166,11 +1183,8 @@ func (s *server) showUnpointed(ctx context.Context, cardID int64, skill string) 
 	}), nil
 }
 
-// clipURL is the clip the lesson player would use for this pointed text.
-// AudioByText prefers the newest eleven_v4, then eleven_v3, then legacy.
-// audioID is the lexeme column, used only when no asset is stored for the text,
-// so a fixture that sets audio_id and does not insert audio_assets still plays.
-func (s *server) clipURL(ctx context.Context, text, audioID string) (string, error) {
+// clipURLCached resolves an already-stored clip without invoking ElevenLabs.
+func (s *server) clipURLCached(ctx context.Context, text, audioID string) (string, error) {
 	if s != nil && s.store != nil {
 		key := units.Normalize(text)
 		if key != "" {
@@ -1189,8 +1203,31 @@ func (s *server) clipURL(ctx context.Context, text, audioID string) (string, err
 	return "", nil
 }
 
+// clipURL is the clip the lesson player would use for this pointed text.
+// AudioByText prefers the newest eleven_v4, then eleven_v3, then legacy.
+// audioID is the lexeme column, used only when no asset is stored for the text,
+// so a fixture that sets audio_id and does not insert audio_assets still plays.
+// When neither exists and ElevenLabs is configured, it synthesizes and caches
+// the clip on demand.
+func (s *server) clipURL(ctx context.Context, text, audioID string) (string, error) {
+	url, err := s.clipURLCached(ctx, text, audioID)
+	if err != nil || url != "" {
+		return url, err
+	}
+	if s != nil && s.store != nil && s.speech != nil && s.speech.TTS != nil {
+		key := units.Normalize(text)
+		if key != "" {
+			s.ensureWordClips(ctx, []string{key})
+			return s.clipURLCached(ctx, text, audioID)
+		}
+	}
+	return "", nil
+}
+
 // attachReviewClips resolves each feedback clip the way clipURL does for
-// flashcards and lessons: AudioByText first, then the lexeme audio_id.
+// flashcards and lessons: AudioByText first, then the lexeme audio_id, then
+// on-demand ElevenLabs synthesis. It also attaches the word's transliteration
+// when available so the learner can read how it sounds.
 // The prompt of a reading item stays without a clip.
 func (s *server) attachReviewClips(ctx context.Context, card *views.ReviewCard) error {
 	if card == nil || card.Act == nil || card.Act.Feedback == nil {
@@ -1203,6 +1240,13 @@ func (s *server) attachReviewClips(ctx context.Context, card *views.ReviewCard) 
 			return err
 		}
 		fb.AudioURL = url
+		if fb.Translit == "" && s != nil && s.store != nil {
+			if lex, err := s.store.LexemesByText(ctx, []string{units.Normalize(fb.Hebrew)}); err == nil {
+				if row, ok := lex[units.Normalize(fb.Hebrew)]; ok {
+					fb.Translit = row.Translit
+				}
+			}
+		}
 	}
 	for i := range fb.Pairs {
 		if fb.Pairs[i].Hebrew == "" {

@@ -80,6 +80,11 @@ templ todayHero(h Home) {
 			</section>
 		case ActionNone:
 			<p class="today-empty">@Pair(h.Lang, h.ZeroHE, h.ZeroEN)</p>
+			if h.Today.NextCourseHref != "" {
+				<p class="today-speech">
+					<a href={ templ.SafeURL(h.Href(h.Today.NextCourseHref)) }>@E("Next 5 common words · " + h.Today.NextCourseTitle)</a>
+				</p>
+			}
 			<p class="today-speech"><a href={ templ.SafeURL(h.Href("/speech")) }>@T(h.Lang, "", "Common words")</a></p>
 		case ActionResumePlacement:
 			<section class="today-place today-place--resume" aria-labelledby="hero-title">
@@ -209,6 +214,20 @@ templ todayElsewhere(h Home) {
 		<nav class="today-mini" aria-labelledby="aside-go">
 			<h2 id="aside-go" class="today-mini__h">@T(h.Lang, "", "Where to go")</h2>
 			<ul class="today-mini__list">
+				if h.Today.NextCourseHref != "" {
+					<li>
+						<a class="today-mini__link" href={ templ.SafeURL(h.Href(h.Today.NextCourseHref)) }>
+							@Icon("play", "")
+							<span class="today-mini__text">
+								<span class="today-mini__t">@E("Next 5 words · " + h.Today.NextCourseTitle)</span>
+								if h.Today.NextCourseWords != "" {
+									<span class="today-mini__note" lang="he" dir="rtl">@E(h.Today.NextCourseWords)</span>
+								}
+							</span>
+							@IconClass("next", iconClass(h.Dir == "rtl"), "")
+						</a>
+					</li>
+				}
 				<li>
 					<a class="today-mini__link" href={ templ.SafeURL(h.Href("/lessons")) }>
 						@Icon("lessons", "")

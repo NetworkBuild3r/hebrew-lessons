@@ -100,9 +100,14 @@ func costlyWhileFrustrated(ref CardRef) bool {
 }
 
 // temperMiss is the miss side of the streak, called with mu held.
+// Focused 5-word lessons (requeueOnMiss) keep all 5 words and retry misses
+// rather than trimming the rest of the lesson away.
 func (s *Session) temperMiss() {
 	s.missStreak++
 	s.rightStreak = 0
+	if s.requeueOnMiss {
+		return
+	}
 	if s.missStreak >= FrustrationMisses {
 		if n := s.trimForFrustration(); n > 0 {
 			s.tally.Eased += n

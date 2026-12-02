@@ -73,6 +73,11 @@ type TodayView struct {
 	CanSayLine string
 	// CourseNew is how many new common words the next sitting would add.
 	CourseNew int
+	// NextCourseHref, NextCourseTitle, and NextCourseWords point directly to
+	// the learner's next unfinished 5-word common-word lesson when available.
+	NextCourseHref  string
+	NextCourseTitle string
+	NextCourseWords string
 }
 
 // CheckinHint is the line under the check-in title: how long it has been, and what the

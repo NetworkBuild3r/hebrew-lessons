@@ -16,6 +16,7 @@ import (
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/audio"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/db"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/placement"
+	"github.com/NetworkBuild3r/hebrew-lessons/internal/speech"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/units"
 )
 
@@ -47,12 +48,16 @@ func audioEnsure(args []string, stdout, stderr io.Writer, tts audio.TTS) error {
 	fs := flag.NewFlagSet("audio-ensure", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "usage: hebrew audio-ensure [--dry-run]\n")
-		fmt.Fprintf(fs.Output(), "  Makes every placement clip that has no clip in the default voice.\n")
+		fmt.Fprintf(fs.Output(), "usage: hebrew audio-ensure [--dry-run] [--course] [--all] [--limit N]\n")
+		fmt.Fprintf(fs.Output(), "  Makes missing clips in the default voice. Defaults to the placement deck.\n")
+		fmt.Fprintf(fs.Output(), "  Use --course for the common-word course, or --all for placement and course.\n")
 		fmt.Fprintf(fs.Output(), "  It prints counts only. It is safe to run again: stored clips are skipped.\n")
 		fs.PrintDefaults()
 	}
 	dry := fs.Bool("dry-run", false, "count the clips that would be made, and call no provider")
+	course := fs.Bool("course", false, "ensure clips for the common-word course in frequency order")
+	all := fs.Bool("all", false, "ensure clips for both the placement deck and the common-word course")
+	limit := fs.Int("limit", 0, "at most this many distinct texts (0 means no limit)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -62,6 +67,9 @@ func audioEnsure(args []string, stdout, stderr io.Writer, tts audio.TTS) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
+	if *limit < 0 {
+		return fmt.Errorf("limit must not be negative")
+	}
 
 	cfg, err := configFromEnv()
 	if err != nil {
@@ -69,11 +77,10 @@ func audioEnsure(args []string, stdout, stderr io.Writer, tts audio.TTS) error {
 	}
 	setLogLevel(cfg.LogLevel)
 
-	manifest, err := placement.EmbeddedManifest()
+	texts, err := ensureTexts(*course, *all, *limit)
 	if err != nil {
 		return err
 	}
-	texts := manifestTexts(manifest)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -126,6 +133,42 @@ func audioEnsure(args []string, stdout, stderr io.Writer, tts audio.TTS) error {
 		return fmt.Errorf("%d clips failed; run audio-ensure again to retry them", counts.Failed)
 	}
 	return nil
+}
+
+// ensureTexts collects the normalized distinct clip texts requested by the flags.
+func ensureTexts(course, all bool, limit int) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	add := func(raw string) {
+		key := audio.NormalizeText(raw)
+		if key == "" || seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, key)
+	}
+	if !course || all {
+		manifest, err := placement.EmbeddedManifest()
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range manifestTexts(manifest) {
+			add(t)
+		}
+	}
+	if course || all {
+		ready, err := speech.CourseReady()
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range ready {
+			add(w.Pointed)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 // manifestTexts is the distinct clip texts of the manifest, in manifest order.

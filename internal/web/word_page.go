@@ -52,17 +52,13 @@ func (s *server) serveWord(w http.ResponseWriter, r *http.Request, lang, csrf st
 			POS: lx.POS, Binyan: lx.Binyan, Root: lx.Root,
 		},
 	}
-	audioID := face.AudioID
-	if audioID == "" {
-		if asset, ok, err := s.store.AudioByText(r.Context(), face.TextNFC); err != nil {
-			serverError(w)
-			return
-		} else if ok {
-			audioID = asset.ID
-		}
+	clip, err := s.clipURL(r.Context(), face.TextNFC, face.AudioID)
+	if err != nil {
+		serverError(w)
+		return
 	}
-	if audioID != "" {
-		view.Word.Audio = audioURL(audioID)
+	if clip != "" {
+		view.Word.Audio = clip
 		view.Word.AudioID = "word-lemma"
 	}
 	if lx.Root != "" {

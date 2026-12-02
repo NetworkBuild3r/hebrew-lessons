@@ -2,6 +2,10 @@
 *.exe
 *.test
 *.out
+.env
+.env.*
+dev-server.*.log
+qa-*.png
 # Local data stays out of git. The public-domain Tanakh corpus is checked in.
 /data/*
 !/data/tanakh/

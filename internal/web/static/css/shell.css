@@ -393,6 +393,134 @@
 .lesson-row__state { color: var(--muted); font-size: var(--fs-small); font-weight: 600; white-space: nowrap; }
 .lesson-row .lesson-row__go { inline-size: auto; margin-block-start: 0; }
 
+/* Course lesson: five common words with audio, transliteration, and meaning. */
+.course-lesson { display: grid; gap: var(--space-5); align-content: start; padding-block-end: calc(var(--space-9) * 2); }
+.course-lesson__head { display: grid; gap: var(--space-2); }
+.course-lesson__heard { color: var(--muted); font-size: var(--fs-small); margin: 0; }
+.course-lesson__words {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.course-word {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-1);
+}
+.course-word__audio { flex: none; }
+.course-word__main { display: grid; gap: var(--space-1); flex: 1 1 auto; min-inline-size: 0; }
+.course-word__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.course-word__he {
+  font-family: var(--font-he);
+  font-size: var(--fs-he-lg);
+  font-weight: 700;
+  line-height: var(--lh-he-display);
+  padding-block: .08em;
+}
+.course-word__tr { color: var(--muted); font-size: var(--fs-body); font-style: italic; }
+.course-word__en { font-size: var(--fs-body); font-weight: 600; }
+.course-word__times { color: var(--muted); font-size: var(--fs-small); }
+.course-lesson__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.course-lesson__actions .btn { inline-size: auto; margin-block-start: 0; }
+.course-lesson__next-n { font-variant-numeric: tabular-nums; }
+.course-lesson__done { color: var(--muted); font-size: var(--fs-small); margin: 0; }
+.course-lesson__back { margin: 0; }
+.course-lesson__back a { color: var(--muted); font-size: var(--fs-small); font-weight: 600; }
+
+/* Voiced lesson sentences & scrambled pointed-Hebrew sentence build (INIT-041). */
+.course-sentences, .sentence-build { display: grid; gap: var(--space-3); }
+.course-sentences__head { display: grid; gap: var(--space-1); }
+.course-sentences__head h2, .sb__head h2 {
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  margin: 0;
+}
+.course-sentences__note { color: var(--muted); font-size: var(--fs-small); margin: 0; }
+.course-sentences__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.course-sent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-1);
+}
+.sentence-build {
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-1);
+}
+.sb__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.sb__count { color: var(--muted); font-size: var(--fs-small); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb__item { display: grid; gap: var(--space-4); }
+.sb__prompt { font-size: var(--fs-h2); font-weight: 700; margin: 0; }
+.sb__zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: calc(var(--size-tap) + var(--space-4));
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  border: 1px dashed var(--hairline-strong);
+}
+.sb__bank { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sb__chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--size-tap);
+  padding-inline: var(--space-4);
+  padding-block: var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-he);
+  font-size: var(--fs-he-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sb__chip[data-placed="1"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.sb__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.sb__actions .btn { inline-size: auto; margin-block-start: 0; }
+.sb__feedback {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+.sb__fb-title { font-weight: 700; margin: 0; }
+.feedback-right .sb__fb-title { color: var(--go); }
+.feedback-wrong .sb__fb-title { color: var(--stop); }
+.sb__fb-answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); margin: 0; }
+.sb__fb-he { font-family: var(--font-he); font-size: var(--fs-he-md); font-weight: 700; }
+.sb__fb-tr { color: var(--muted); font-size: var(--fs-small); font-style: italic; }
+
 /* Me. */
 .me__head { display: flex; align-items: center; gap: var(--space-4); }
 .me__avatar {
@@ -722,7 +850,7 @@
     min-block-size: 0;
     max-inline-size: calc(var(--space-9) * 6);
   }
-  .lessons, .me { max-inline-size: calc(var(--player-max) + var(--space-9)); }
+  .lessons, .course-lesson, .me { max-inline-size: calc(var(--player-max) + var(--space-9)); }
 }
 
 /* The listening step and the Hebrew spotlight.

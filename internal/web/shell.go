@@ -570,6 +570,10 @@ func (s *server) model() *learner.Model {
 
 // replaceQueue puts a built session in place of the learner's queue for this browser session.
 func (s *server) replaceQueue(ctx context.Context, key string, userID int64, built *session.Session) error {
+	return s.replaceQueueWithLesson(ctx, key, userID, built, 0)
+}
+
+func (s *server) replaceQueueWithLesson(ctx context.Context, key string, userID int64, built *session.Session, lessonNum int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -577,12 +581,28 @@ func (s *server) replaceQueue(ctx context.Context, key string, userID int64, bui
 	if err != nil {
 		return err
 	}
-	q := &studyQueue{userID: userID, sess: built, builtAt: now, rollover: studyday.DueCutoff(now, z)}
+	q := &studyQueue{userID: userID, sess: built, builtAt: now, rollover: studyday.DueCutoff(now, z), lessonNum: lessonNum}
 	if err := s.advance(ctx, q); err != nil {
 		return err
 	}
 	s.rememberLocked(key, q, now)
 	return nil
+}
+
+// nextCourseLessonInfo returns the 1-based number, total count, and pointed
+// words of the learner's next unfinished 5-word common-word lesson. hasCourse
+// is false when no common-word course lessons are stored in the database.
+func (s *server) nextCourseLessonInfo(ctx context.Context, userID int64) (number, total int, words string, hasCourse bool, err error) {
+	rows, _, err := s.courseLessonRows(ctx, userID)
+	if err != nil || len(rows) == 0 {
+		return 0, 0, "", false, err
+	}
+	for _, row := range rows {
+		if row.State == "next" {
+			return row.Number, len(rows), row.Words, true, nil
+		}
+	}
+	return 0, len(rows), "", true, nil
 }
 
 // bandWordIDs lists the words of one band that are struggling or regressed for the learner.
@@ -711,6 +731,13 @@ func (s *server) fillToday(r *http.Request, page *views.Home) error {
 			slog.Warn("today: can say", "err", err)
 		} else {
 			t.CanSayLine = line
+		}
+		if num, _, words, hasCourse, err := s.nextCourseLessonInfo(ctx, user.ID); err != nil {
+			slog.Warn("today: next course lesson", "err", err)
+		} else if hasCourse && num > 0 {
+			t.NextCourseHref = "/lessons/" + strconv.Itoa(num)
+			t.NextCourseTitle = "Lesson " + strconv.Itoa(num)
+			t.NextCourseWords = words
 		}
 	}
 	t.Action = ChooseTodayAction(in)

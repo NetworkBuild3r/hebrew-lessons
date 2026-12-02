@@ -443,6 +443,7 @@
   padding-block: .1em;
 }
 .fb__word bdi { font-size: var(--fs-he-lg); }
+.fb__tr { color: var(--muted); font-size: var(--fs-small); font-style: italic; }
 .fb__pair > bdi { font-size: var(--fs-he-md); }
 .fb__line bdi[lang="he"] { font-size: 1.15em; }
 .fb__gloss { font-size: var(--fs-body); font-weight: 600; }

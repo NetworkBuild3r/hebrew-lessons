@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/activity"
+	"github.com/NetworkBuild3r/hebrew-lessons/internal/db"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/fsrs"
+	"github.com/NetworkBuild3r/hebrew-lessons/internal/learner"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/placement"
 )
 
@@ -88,19 +90,166 @@ func taughtSkills(hasClip bool) []string {
 	return []string{fsrs.SkillRead, fsrs.SkillRecall}
 }
 
-// BuildLesson introduces the named words, then builds a sitting of them.
-// It is what a lesson page uses to study its own words. An existing card is left
-// as it is, and a word outside the list is not touched.
+// BuildLesson introduces the named words and builds a focused 3-stage lesson:
+//  1. Meet & Hear (or Read when no clip exists yet): each word's intro screen
+//     followed immediately by a recognition check.
+//  2. Read (when Stage 1 used listening): recognize each word in print.
+//  3. Type it in Hebrew: produce each word using the Hebrew keyboard.
+//
+// Unlike a general review sitting, a lesson is not truncated by the new-card
+// cap, works when re-studying already-reviewed words, and requeues missed
+// questions once a couple of steps later so the learner locks them in.
 func (s *Service) BuildLesson(ctx context.Context, userID int64, lexemeIDs []int64) (*Session, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	if len(lexemeIDs) > 0 {
-		if _, err := s.record.Introduce(ctx, userID, lexemeIDs, taughtSkills); err != nil {
+	order := uniqueLexemes(lexemeIDs)
+	if len(order) == 0 {
+		return s.BuildSessionFor(ctx, userID, nil)
+	}
+	if _, err := s.record.Introduce(ctx, userID, order, taughtSkills); err != nil {
+		return nil, err
+	}
+	now := s.clock.Now()
+	cards, err := s.store.ListStudyCards(ctx, userID, now, now.Add(-ConfusionWindow))
+	if err != nil {
+		return nil, err
+	}
+	facts, err := s.factsByLexeme(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	courseRows, err := s.store.CourseLexemes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	courseRank := map[int64]int{}
+	for _, row := range courseRows {
+		courseRank[row.LexemeID] = row.Rank
+	}
+	tutorIDs, err := s.tutorLexemeIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	byLexSkill := map[lexemeSkill]db.StudyCard{}
+	for _, card := range cards {
+		byLexSkill[lexemeSkill{card.LexemeID, card.Skill}] = card
+	}
+	model := learner.New(s.store, fixedClock{now}, learner.WithBands(&onceBands{src: s.bands}))
+	exposedByLex := make(map[int64]bool, len(order))
+	for _, id := range order {
+		w, err := model.Word(ctx, userID, id)
+		if err != nil {
 			return nil, err
 		}
+		exposedByLex[id] = w.Exposures > 0
 	}
-	return s.BuildSessionFor(ctx, userID, lexemeIDs)
+
+	makeRef := func(card db.StudyCard, act activity.Kind, intro bool) CardRef {
+		isNew := !card.HasRating
+		return CardRef{
+			CardID:      card.ID,
+			LexemeID:    card.LexemeID,
+			Skill:       card.Skill,
+			New:         isNew,
+			Kind:        card.Skill,
+			Activity:    act,
+			AskSkill:    card.Skill,
+			Intro:       intro,
+			OwnActivity: act,
+			Source:      sourceOf(card.LexemeID, courseRank, tutorIDs),
+		}
+	}
+
+	var stage1, stage2, stage3 []CardRef
+	introduced := map[int64]bool{}
+	stage1Listened := map[int64]bool{}
+
+	// Stage 1: Meet & Hear (listen_pick when a clip exists, else read_pick).
+	for _, id := range order {
+		f := facts.of(id)
+		exposed := exposedByLex[id]
+		if card, ok := byLexSkill[lexemeSkill{id, fsrs.SkillListen}]; ok && f.Fits(activity.ListenPick) {
+			stage1 = append(stage1, makeRef(card, activity.ListenPick, !card.HasRating && !exposed))
+			introduced[id] = true
+			stage1Listened[id] = true
+			continue
+		}
+		if card, ok := byLexSkill[lexemeSkill{id, fsrs.SkillRead}]; ok {
+			act := activity.ReadPick
+			if !f.Fits(activity.ReadPick) {
+				act = activity.Flashcard
+			}
+			stage1 = append(stage1, makeRef(card, act, !card.HasRating && !exposed))
+			introduced[id] = true
+		}
+	}
+
+	// Stage 2: Recognize in print (read_pick) for words that led with listening.
+	// Rotate by 1 so the last word of Stage 1 is not immediately repeated.
+	for i := range order {
+		id := order[(i+1)%len(order)]
+		if !stage1Listened[id] {
+			continue
+		}
+		f := facts.of(id)
+		if card, ok := byLexSkill[lexemeSkill{id, fsrs.SkillRead}]; ok {
+			act := activity.ReadPick
+			if !f.Fits(activity.ReadPick) {
+				act = activity.Flashcard
+			}
+			stage2 = append(stage2, makeRef(card, act, false))
+		}
+	}
+
+	// Stage 3: Type it in Hebrew (type_it) after hearing and reading all words.
+	// Rotate by 2 so it stays spaced from Stage 2.
+	for i := range order {
+		id := order[(i+2)%len(order)]
+		f := facts.of(id)
+		if card, ok := byLexSkill[lexemeSkill{id, fsrs.SkillRecall}]; ok && f.Fits(activity.TypeIt) {
+			intro := !introduced[id] && !card.HasRating && !exposedByLex[id]
+			stage3 = append(stage3, makeRef(card, activity.TypeIt, intro))
+		}
+	}
+
+	queue := make([]CardRef, 0, len(stage1)+len(stage2)+len(stage3))
+	queue = append(queue, stage1...)
+	queue = append(queue, stage2...)
+	queue = append(queue, stage3...)
+
+	minutes := max(1, (len(queue)+3)/4)
+	record := s.record
+	sess := &Session{
+		userID:        userID,
+		cards:         queue,
+		span:          2,
+		store:         s.store,
+		clock:         s.clock,
+		record:        record,
+		minutes:       minutes,
+		requeueOnMiss: true,
+	}
+	sess.grade = func(ctx context.Context, cardID int64, rating fsrs.Rating, _ bool) error {
+		if rating < fsrs.Again || rating > fsrs.Easy {
+			return fmt.Errorf("session: rating %d is outside 1..4", rating)
+		}
+		return record.SelfGrade(ctx, cardID, rating)
+	}
+	return sess, nil
+}
+
+func uniqueLexemes(ids []int64) []int64 {
+	seen := make(map[int64]bool, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
 }
 
 // pickCourseLexemes walks the course list and returns up to need lexeme ids

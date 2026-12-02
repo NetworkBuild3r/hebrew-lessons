@@ -440,14 +440,21 @@ func (s *server) currentReview(r *http.Request, lang, csrf string) (views.Review
 	if !ok || user == nil {
 		return reviewView(lang, csrf, lede, ReviewCardVM{Done: true}), nil
 	}
+	if s.needsNewQueue(key, user.ID) {
+		s.ensureReviewClips(r.Context(), user.ID)
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	q, err := s.queueLocked(r.Context(), key, user.ID)
 	if err != nil {
+		s.mu.Unlock()
 		return views.ReviewCard{}, err
 	}
 	vm, err := s.cardVM(r.Context(), q)
+	s.mu.Unlock()
 	if err != nil {
+		return views.ReviewCard{}, err
+	}
+	if err := s.fillNextLesson(r, lang, &vm); err != nil {
 		return views.ReviewCard{}, err
 	}
 	card := reviewView(lang, csrf, lede, vm)
@@ -665,15 +672,35 @@ func (s *server) fillNextLesson(r *http.Request, lang string, vm *ReviewCardVM) 
 	if vm == nil || !vm.Done || s.store == nil {
 		return nil
 	}
-	_, user, ok := s.sessionKey(r)
+	key, user, ok := s.sessionKey(r)
 	if !ok || user == nil {
+		return nil
+	}
+	ui := views.UIFor(lang, views.AddressMasculine)
+	var finishedLesson int
+	s.mu.Lock()
+	if q := s.queues[key]; q != nil && q.userID == user.ID {
+		finishedLesson = q.lessonNum
+	}
+	s.mu.Unlock()
+
+	if finishedLesson > 0 {
+		if count, err := s.studyableLessonCount(r); err == nil && finishedLesson < count {
+			vm.NextHref = ui.Href("/lessons/" + strconv.Itoa(finishedLesson+1))
+			vm.NextLabel = "Next lesson"
+			return nil
+		}
+	}
+	if num, _, _, hasCourse, err := s.nextCourseLessonInfo(r.Context(), user.ID); err == nil && hasCourse && num > 0 {
+		vm.NextHref = ui.Href("/lessons/" + strconv.Itoa(num))
+		vm.NextLabel = "Next lesson"
 		return nil
 	}
 	next, found, err := s.store.NextCourseLesson(r.Context(), user.ID)
 	if err != nil || !found {
 		return nil
 	}
-	vm.NextHref = views.UIFor(lang, views.AddressMasculine).Href(lessonPath(next.UnitID, next.LessonIx))
+	vm.NextHref = ui.Href(lessonPath(next.UnitID, next.LessonIx))
 	vm.NextLabel = "Next lesson"
 	return nil
 }

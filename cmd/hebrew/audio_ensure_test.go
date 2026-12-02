@@ -14,6 +14,7 @@ import (
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/audio"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/db"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/placement"
+	"github.com/NetworkBuild3r/hebrew-lessons/internal/speech"
 )
 
 // INIT-015/SPEC-026 ac-8: `hebrew audio-ensure [--dry-run]`. The provider is always a
@@ -343,5 +344,30 @@ func TestScrub(t *testing.T) {
 	}
 	if got := scrub("plain", ""); got != "plain" {
 		t.Fatalf("scrub with no key = %q", got)
+	}
+}
+
+func TestAudioEnsureCourseAndLimit(t *testing.T) {
+	data := ensureEnv(t)
+	ready, err := speech.CourseReady()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ready) < 5 {
+		t.Fatalf("expected at least 5 ready course words, got %d", len(ready))
+	}
+	fake := &ensureTTS{}
+	out, _, err := runEnsure(t, fake, "--course", "--limit", "5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "generated=5 skipped=0 failed=0") {
+		t.Fatalf("course limit run: %q", out)
+	}
+	if fake.n() != 5 {
+		t.Fatalf("provider calls = %d, want 5", fake.n())
+	}
+	if rows, _ := countClips(t, data); rows != 5 {
+		t.Fatalf("rows = %d, want 5", rows)
 	}
 }

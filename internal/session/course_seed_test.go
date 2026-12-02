@@ -3,9 +3,11 @@ package session
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/NetworkBuild3r/hebrew-lessons/internal/activity"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/db"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/db/testharness"
 	"github.com/NetworkBuild3r/hebrew-lessons/internal/fsrs"
@@ -314,5 +316,107 @@ func TestCourseWaitingMatchesSeed(t *testing.T) {
 	after := countTable(t, store, `SELECT COUNT(DISTINCT lexeme_id) FROM cards WHERE user_id = ? AND state = 'new'`, user)
 	if after-before != n {
 		t.Fatalf("waiting %d, introduced %d", n, after-before)
+	}
+}
+
+func TestBuildLessonThreeStageProgressionAndRequeue(t *testing.T) {
+	svc, store, clk := openSvc(t, 1)
+	user := mustUser(t, store)
+	ctx := context.Background()
+	var ids []int64
+	for i := 1; i <= 5; i++ {
+		id := addCourseLexeme(t, store, i, i, i)
+		ids = append(ids, id)
+		face, ok, err := store.LexemeByID(ctx, id)
+		if err != nil || !ok {
+			t.Fatal(err)
+		}
+		inserted, err := store.InsertAudio(ctx, db.Asset{
+			ID: strings.Repeat(strconv.Itoa(i), 64), TextNFC: face.TextNFC, Voice: "v1", Model: "eleven_v3", Bytes: 128, CreatedAt: clk.Now(),
+		})
+		if err != nil || !inserted {
+			t.Fatalf("insert audio: inserted=%v err=%v", inserted, err)
+		}
+	}
+
+	sess, err := svc.BuildLesson(ctx, user, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := drain(t, sess)
+	if len(got) != 15 {
+		t.Fatalf("lesson steps = %d, want 15 (5 listen + 5 read + 5 type_it): %+v", len(got), got)
+	}
+	for i := 0; i < 5; i++ {
+		if got[i].Activity != activity.ListenPick || !got[i].Intro {
+			t.Fatalf("stage 1[%d] = %+v, want listen_pick with Intro", i, got[i])
+		}
+	}
+	for i := 5; i < 10; i++ {
+		if got[i].Activity != activity.ReadPick || got[i].Intro {
+			t.Fatalf("stage 2[%d] = %+v, want read_pick without Intro", i, got[i])
+		}
+	}
+	for i := 10; i < 15; i++ {
+		if got[i].Activity != activity.TypeIt || got[i].Intro {
+			t.Fatalf("stage 3[%d] = %+v, want type_it without Intro", i, got[i])
+		}
+	}
+
+	// Requeue on miss in a focused lesson.
+	sess2, err := svc.BuildLesson(ctx, user, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, ok := sess2.Next()
+	if !ok {
+		t.Fatal("empty lesson")
+	}
+	if _, err := sess2.Answered(ctx, first.CardID, activity.Result{Correct: false, Rating: fsrs.Again}); err != nil {
+		t.Fatal(err)
+	}
+	_, total, _ := sess2.Place()
+	if total != 16 {
+		t.Fatalf("total after miss = %d, want 16 (requeued once)", total)
+	}
+	// A second consecutive miss must also requeue without trimming the rest of the lesson.
+	second, ok := sess2.Next()
+	if !ok {
+		t.Fatal("missing second step")
+	}
+	if _, err := sess2.Answered(ctx, second.CardID, activity.Result{Correct: false, Rating: fsrs.Again}); err != nil {
+		t.Fatal(err)
+	}
+	_, total, _ = sess2.Place()
+	if total != 17 {
+		t.Fatalf("total after 2 misses = %d, want 17 (no frustration trim in focused lesson)", total)
+	}
+}
+
+func TestBuildLessonAllowsRestudyingFutureCards(t *testing.T) {
+	svc, store, clk := openSvc(t, 1)
+	user := mustUser(t, store)
+	ctx := context.Background()
+	var ids []int64
+	for i := 1; i <= 5; i++ {
+		id := addCourseLexeme(t, store, i, i, i)
+		ids = append(ids, id)
+		for _, skill := range []string{fsrs.SkillRead, fsrs.SkillRecall} {
+			if _, err := store.InsertCard(ctx, db.Card{
+				UserID: user, LexemeID: id, Skill: skill, State: fsrs.StateReview,
+				Due: clk.Now().Add(7 * 24 * time.Hour), Stability: 10, Difficulty: 5, Reps: 3,
+				LastReview: clk.Now().Add(-24 * time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	sess, err := svc.BuildLesson(ctx, user, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := drain(t, sess)
+	if len(got) != 10 {
+		t.Fatalf("re-study lesson steps = %d, want 10 (5 read + 5 type_it)", len(got))
 	}
 }
